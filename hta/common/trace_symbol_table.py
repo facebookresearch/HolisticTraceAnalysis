@@ -155,8 +155,11 @@ class TraceSymbolTable:
         Returns:
             List[int]: A list of indices where a pattern matches.
         """
+        if not patterns:
+            return []
+
         # Compile the patterns into a single regex pattern
-        pattern = re.compile("|".join(re.escape(p) for p in patterns))
+        pattern = re.compile("|".join(f"(?:{p})" for p in patterns))
 
         # Find the indices of matches
         return [i for i, s in enumerate(self.sym_table) if pattern.search(s)]
@@ -171,11 +174,7 @@ class TraceSymbolTable:
         Returns:
             List[str]: A list of symbols where the pattern matches
         """
-        # Compile the patterns into a single regex pattern
-        pattern = re.compile("|".join(re.escape(p) for p in patterns))
-
-        # Find the names of matches
-        return [s for s in self.sym_table if pattern.search(s)]
+        return [self.sym_table[i] for i in self.find_matches(patterns)]
 
     def _update_symbol_series(self) -> None:
         if len(self.sym_table) != len(self._sym_table_series):
