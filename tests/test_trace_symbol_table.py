@@ -31,6 +31,32 @@ class TestTraceSymbolTableBasics(unittest.TestCase):
         self.assertEqual(set(t.find_matches(["foo"])), {0, 1})
         self.assertEqual(set(t.find_matched_symbols(["foo"])), {"foo_bar", "foo_baz"})
 
+    def test_find_matches_regex_patterns(self) -> None:
+        t = TraceSymbolTable()
+        t.add_symbols(
+            [
+                "enumerate(DataLoader)#_SingleProcessDataLoaderIter.__next__",
+                "enumerate(DataLoader)#_MultiProcessingDataLoaderIter.__next__",
+                "aten::mm",
+                "foo_bar",
+                "foo_baz",
+            ]
+        )
+        self.assertEqual(
+            set(t.find_matches([r".*DataLoader.*__next__$"])),
+            {0, 1},
+        )
+        self.assertEqual(
+            set(t.find_matched_symbols([r"^foo_ba[rz]$"])),
+            {"foo_bar", "foo_baz"},
+        )
+
+    def test_find_matches_empty_patterns(self) -> None:
+        t = TraceSymbolTable()
+        t.add_symbols(["foo_bar", "other_op"])
+        self.assertEqual(t.find_matches([]), [])
+        self.assertEqual(t.find_matched_symbols([]), [])
+
     def test_get_sym_index_series_and_table_series(self) -> None:
         t = TraceSymbolTable()
         t.add_symbols(["a", "b"])
@@ -161,6 +187,18 @@ class TestTraceSymbolTableMasks(unittest.TestCase):
         t.add_symbols(["ncclAllReduce", "memcpy"])
         df = pd.DataFrame({"name": [0, 1]})
         mask = t.get_events_mask(df, ["nccl"])
+        self.assertEqual(mask.tolist(), [True, False])
+
+    def test_get_events_mask_with_regex(self) -> None:
+        t = TraceSymbolTable()
+        t.add_symbols(
+            [
+                "enumerate(DataLoader)#_SingleProcessDataLoaderIter.__next__",
+                "aten::linear",
+            ]
+        )
+        df = pd.DataFrame({"name": [0, 1]})
+        mask = t.get_events_mask(df, [r".*DataLoader.*"])
         self.assertEqual(mask.tolist(), [True, False])
 
 
