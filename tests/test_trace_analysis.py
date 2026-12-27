@@ -301,6 +301,36 @@ class TraceAnalysisTestCase(unittest.TestCase):
         self.assertEqual(kernel_breakdown.iloc[151]["kernel_type"], "MEMORY")
         self.assertEqual(kernel_breakdown.iloc[151]["sum (us)"], 1064)
 
+    def test_get_gpu_kernel_breakdown_stats_with_others(self):
+        """Grouping kernels into "others" must not change the per event stats."""
+        analyzer = self.vision_transformer_t
+        _, kernels = analyzer.get_gpu_kernel_breakdown(visualize=False, num_kernels=10)
+        _, all_kernels = analyzer.get_gpu_kernel_breakdown(
+            visualize=False, num_kernels=100000
+        )
+        keys = ["kernel_type", "name", "rank"]
+        is_others = kernels["name"].eq("others")
+        self.assertTrue(is_others.any())
+        self.assertNotIn("others", all_kernels["name"].values)
+
+        named = kernels[~is_others].reset_index(drop=True)
+        expected = named[keys].merge(all_kernels, on=keys, how="left")
+        pd.testing.assert_frame_equal(named, expected[named.columns], check_dtype=False)
+
+        grouped = all_kernels.merge(
+            named[keys], on=keys, how="left", indicator=True
+        ).query("_merge == 'left_only'")
+        expected_others = grouped.groupby(["kernel_type", "rank"]).agg(
+            {"sum (us)": "sum", "max (us)": "max", "min (us)": "min"}
+        )
+        pd.testing.assert_frame_equal(
+            kernels[is_others].set_index(["kernel_type", "rank"])[
+                expected_others.columns
+            ],
+            expected_others,
+            check_dtype=False,
+        )
+
     def test_get_mtia_kernel_breakdown(self):
         (
             kernel_type_breakdown,

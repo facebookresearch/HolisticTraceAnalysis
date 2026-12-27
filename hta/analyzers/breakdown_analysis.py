@@ -609,7 +609,8 @@ class BreakdownAnalysis:
             aggregated pd.DataFrame by "name" column with ["sum", "max", "min", "mean", "std"]
         """
 
-        gpu_kernel_time = gpu_kernel_time.groupby(by=["name"])["dur"].agg(
+        kernel_events = gpu_kernel_time
+        gpu_kernel_time = kernel_events.groupby(by=["name"])["dur"].agg(
             ["sum", "max", "min", "mean", "std"]
         )
         gpu_kernel_time.reset_index(inplace=True)
@@ -628,18 +629,20 @@ class BreakdownAnalysis:
 
             gpu_kernel_time["cumsum"] = gpu_kernel_time["sum"].cumsum()
             quantiles = gpu_kernel_time["cumsum"].quantile(duration_ratio)
-            # FIXME linter mismatch between fbcode and git T183519933
-            # fmt: off
-            gpu_kernel_time.loc[~keep_idx & (gpu_kernel_time["cumsum"] > quantiles), "name"] = (
-                "others"
-            )
-            # fmt: on
-            gpu_kernel_time.loc[
-                ~keep_idx & (gpu_kernel_time.index >= num_kernels), "name"
-            ] = "others"
-            gpu_kernel_time = gpu_kernel_time.groupby(by=["name"])["sum"].agg(
-                ["sum", "max", "min", "mean", "std"]
-            )
+            others = gpu_kernel_time.loc[
+                ~keep_idx
+                & (
+                    (gpu_kernel_time["cumsum"] > quantiles)
+                    | (gpu_kernel_time.index >= num_kernels)
+                ),
+                "name",
+            ]
+            # aggregate the events again, not the per kernel sums, so that max, min,
+            # mean and std stay per event
+            names = kernel_events["name"]
+            gpu_kernel_time = kernel_events.groupby(
+                names.mask(names.isin(others), "others")
+            )["dur"].agg(["sum", "max", "min", "mean", "std"])
             gpu_kernel_time.reset_index(inplace=True)
             gpu_kernel_time.fillna({"std": 0}, inplace=True)
 
