@@ -220,7 +220,7 @@ class TraceCounters:
                 and normalizes the duration_at_max_queue_length.
         """
 
-        result = {}
+        result = []
 
         for rank, ql in queue_length_dict.items():
             for stream in ql.stream.unique():
@@ -241,18 +241,19 @@ class TraceCounters:
                     f" trace_duration = {t.get_trace_duration(rank)} (ns)"
                     f" rel_dur_at_max_queue_len = {rel_dur_at_max_queue_len} (ns)"
                 )
-                result[rank] = [stream, dur_at_max_queue_len, rel_dur_at_max_queue_len]
+                result.append(
+                    [rank, stream, dur_at_max_queue_len, rel_dur_at_max_queue_len]
+                )
 
-        result_df = pd.DataFrame.from_dict(
+        return pd.DataFrame(
             result,
-            orient="index",
             columns=[
+                "rank",
                 "stream",
                 "duration_at_max_queue_length",
                 "relative_duration_at_max_queue_length",
             ],
         )
-        return result_df.reset_index(names="rank")
 
     @classmethod
     def _get_memory_bw_time_series_for_rank(

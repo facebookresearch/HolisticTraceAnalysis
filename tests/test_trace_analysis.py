@@ -457,6 +457,17 @@ class TraceAnalysisTestCase(unittest.TestCase):
             msg=f"queue_full_df = {queue_full_df}",
         )
 
+    def test_get_time_spent_blocked_on_full_queue_all_streams(self):
+        analyzer = self.vision_transformer_t
+        queue_full_df = analyzer.get_time_spent_blocked_on_full_queue(
+            analyzer.get_queue_length_time_series(ranks=[0, 1]), max_queue_length=20
+        )
+        # one row per rank and stream that reaches the limit, not only the last stream
+        self.assertEqual(
+            list(zip(queue_full_df["rank"], queue_full_df["stream"])),
+            [(0, 7), (0, 24), (0, 26), (1, 7), (1, 24), (1, 26)],
+        )
+
     def test_get_mtia_queue_length_stats(self):
         qd_summary = self.mtia_single_rank_trace_t.get_queue_length_summary(ranks=[0])
         streams = qd_summary.index.to_list()
@@ -487,14 +498,14 @@ class TraceAnalysisTestCase(unittest.TestCase):
                 queue_len_ts_dict, max_queue_length=1  # Just a hack for testing
             )
         )
-        self.assertEqual(len(queue_full_df), 1)
+        self.assertEqual(queue_full_df["stream"].to_list(), [1, 102])
         self.assertAlmostEqual(
-            queue_full_df.loc[0]["duration_at_max_queue_length"],
+            queue_full_df.loc[1]["duration_at_max_queue_length"],
             1060.0,
             msg=f"queue_full_df = {queue_full_df}",
         )
         self.assertAlmostEqual(
-            queue_full_df.loc[0]["relative_duration_at_max_queue_length"],
+            queue_full_df.loc[1]["relative_duration_at_max_queue_length"],
             0.000079,
             places=5,
             msg=f"queue_full_df = {queue_full_df}",
